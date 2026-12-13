@@ -1,205 +1,249 @@
-// HUD, catch card, and end-state overlays
+// Canvas UI for the fishing day, shop-adjacent status, and result screens.
 
-import {
-  hourLabel,
-  clamp
-} from './config.js';
-import {
-  SPOTS
-} from './spots.js';
-import {
-  drawFish
-} from './fish-render.js';
+import { hourLabel, clamp } from './config.js';
+import { SPOTS } from './spots.js';
+import { drawFish } from './fish-render.js';
 
-export function drawHud(c, g){
-  c.fillStyle = 'rgba(14,43,46,.88)';
-  c.fillRect(18, 18, 270, 102);
-  c.fillStyle = '#f7eedb';
-  c.font = 'bold 21px system-ui';
-  c.fillText(`DAY ${g.day}  •  ${hourLabel(g.hour)}`, 34, 45);
-  c.font = '17px system-ui';
-  c.fillText(`Caught ${g.catches.length}     ◉ ${g.coins}`, 34, 73);
-  c.fillStyle = '#d3d6c3';
-  c.font = '14px system-ui';
-  c.fillText(`Target ${g.target} by dusk`, 34, 102);
+// Keep day status and spot choice readable against every sky color.
+export function drawHud(ctx, game){
+  drawDayPanel(ctx, game);
+  drawSpotSelector(ctx, game);
+  if (!game.showShop && !game.showLog && !game.showCatch){
+    drawRecentCatchStrip(ctx, game);
+  }
+  if (game.fight) drawTensionMeter(ctx, game.fight.tension);
+  if (game.charging) drawCastMeter(ctx, game.charge);
+}
 
-  // Spot selector sits on a dark plate for sky contrast.
-  c.fillStyle = 'rgba(14,43,46,.84)';
-  c.beginPath();
-  c.roundRect(916, 18, 350, 72, 14);
-  c.fill();
-  c.fillStyle = '#f6ead2';
-  c.font = 'bold 13px system-ui';
-  c.fillText(`SPOT  ${SPOTS[g.spot].name.toUpperCase()}`, 934, 39);
-  const tabs = [
-    { label: '1 DOCK', x: 930, width: 94 },
-    { label: '2 REEDS', x: 1030, width: 102 },
-    { label: '3 DEEP', x: 1138, width: 112 }
+function drawDayPanel(ctx, game){
+  ctx.fillStyle = 'rgba(14,43,46,.88)';
+  ctx.fillRect(18, 18, 270, 102);
+  ctx.fillStyle = '#f7eedb';
+  ctx.font = 'bold 21px system-ui';
+  ctx.fillText(`DAY ${game.day}  •  ${hourLabel(game.hour)}`, 34, 45);
+  ctx.font = '17px system-ui';
+  ctx.fillText(`Caught ${game.catches.length}     ◉ ${game.coins}`, 34, 73);
+  ctx.fillStyle = '#d3d6c3';
+  ctx.font = '14px system-ui';
+  ctx.fillText(`Target ${game.target} by dusk`, 34, 102);
+}
+
+// A dark plate carries current spot and the three clickable location tabs.
+function drawSpotSelector(ctx, game){
+  ctx.fillStyle = 'rgba(14,43,46,.84)';
+  ctx.beginPath();
+  ctx.roundRect(916, 18, 350, 72, 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#f6ead2';
+  ctx.font = 'bold 13px system-ui';
+  ctx.fillText(`SPOT  ${SPOTS[game.spot].name.toUpperCase()}`, 934, 39);
+
+  const choices = [
+    { text: '1 DOCK', x: 930, width: 94 },
+    { text: '2 REEDS', x: 1030, width: 102 },
+    { text: '3 DEEP', x: 1138, width: 112 }
   ];
-  tabs.forEach((tab, index) => {
-    c.fillStyle = index === g.spot ? 'rgba(130,164,117,.55)' : 'rgba(255,255,255,.07)';
-    c.beginPath();
-    c.roundRect(tab.x, 48, tab.width, 30, 8);
-    c.fill();
-    c.fillStyle = index === g.spot ? '#fff2d8' : '#c8d8cc';
-    c.font = index === g.spot ? 'bold 14px system-ui' : '13px system-ui';
-    c.textAlign = 'center';
-    c.fillText(tab.label, tab.x + tab.width / 2, 68);
-  });
-  c.textAlign = 'left';
-  if (!g.showShop && !g.showLog && !g.showCatch){
-    const recent = g.catches.slice( -3).reverse(),
-    stripH = 38 + recent.length * 25 + 27,
-    stripY = 92;
-    c.fillStyle = 'rgba(12,42,46,.56)';
-    c.fillRect(1018, stripY, 244, stripH);
-    c.fillStyle = '#f6ead2';
-    c.font = 'bold 13px system-ui';
-    c.fillText('RECENT CATCH', 1030, stripY + 19);
-    recent.forEach((f, i) => {
-      c.font = '13px system-ui';c.fillStyle = '#e6d8bd';c.fillText(`${f.name} ${f.weight.toFixed(1)}kg · ${f.value} coins`, 1030, stripY + 40 + i * 25)
-    }
+
+  for (let index = 0; index < choices.length; index += 1){
+    const choice = choices[index];
+    const selected = index === game.spot;
+    ctx.fillStyle = selected ? 'rgba(130,164,117,.55)' : 'rgba(255,255,255,.07)';
+    ctx.beginPath();
+    ctx.roundRect(choice.x, 48, choice.width, 30, 8);
+    ctx.fill();
+
+    ctx.fillStyle = selected ? '#fff2d8' : '#c8d8cc';
+    ctx.font = selected ? 'bold 14px system-ui' : '13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(choice.text, choice.x + choice.width / 2, 68);
+  }
+  ctx.textAlign = 'left';
+}
+
+// Recent fish use one compact row each and disappear behind larger panels.
+function drawRecentCatchStrip(ctx, game){
+  const recent = game.catches.slice(-3).reverse();
+  const stripY = 92;
+  const stripHeight = 38 + recent.length * 25 + 27;
+
+  ctx.fillStyle = 'rgba(12,42,46,.56)';
+  ctx.fillRect(1018, stripY, 244, stripHeight);
+  ctx.fillStyle = '#f6ead2';
+  ctx.font = 'bold 13px system-ui';
+  ctx.fillText('RECENT CATCH', 1030, stripY + 19);
+
+  recent.forEach((catchEntry, index) => {
+    ctx.font = '13px system-ui';
+    ctx.fillStyle = '#e6d8bd';
+    ctx.fillText(
+      `${catchEntry.name} ${catchEntry.weight.toFixed(1)}kg · ${catchEntry.value} coins`,
+      1030,
+      stripY + 40 + index * 25
     );
-    c.fillStyle = '#c6c5a9';
-    c.font = 'bold 13px system-ui';
-    c.fillText(`DAY TOTAL    ${g.dayValue}`, 1030, stripY + stripH -8)
-  }
-  if (g.fight){
-    const x = 415,
-    y = 53,
-    w = 390,
-    barX = x + 4,
-    barY = y + 4,
-    barW = w -8;
-    c.fillStyle = 'rgba(13,43,47,.9)';
-    c.fillRect(x, y, w, 32);
-    c.fillStyle = '#d4d1bd';
-    c.fillRect(barX, barY, barW * .2, 24);
-    c.fillStyle = '#477f64';
-    c.fillRect(barX + barW * .2, barY, barW * .52, 24);
-    c.fillStyle = '#b85d46';
-    c.fillRect(barX + barW * .72, barY, barW * .28, 24);
-    const marker = barX + barW * g.fight.tension;
-    c.fillStyle = g.fight.tension > .72 ? '#ffc05b': '#f8efd9';
-    c.fillRect(marker -3, barY -3, 6, 30);
-    c.strokeStyle = '#f8ead0';
-    c.strokeRect(x, y, w, 32);
-    c.fillStyle = '#fff';
-    c.font = '14px system-ui';
-    c.fillText('LINE TENSION  •  hold to reel, release to ease', x, y -8)
-  }
-  if (g.charging){
-    c.fillStyle = 'rgba(12,39,44,.9)';
-    c.fillRect(470, 658, 330, 34);
-    c.fillStyle = '#f0e6cd';
-    c.fillText('CAST POWER', 481, 651);
-    c.fillStyle = '#d8c79d';
-    c.fillRect(480, 666, 310, 12);
-    c.fillStyle = '#4d887e';
-    c.fillRect(480, 666, 310 * clamp(g.charge, 0, 1), 12)
-  }
+  });
+
+  ctx.fillStyle = '#c6c5a9';
+  ctx.font = 'bold 13px system-ui';
+  ctx.fillText(`DAY TOTAL    ${game.dayValue}`, 1030, stripY + stripHeight - 8);
 }
 
-// Title instructions and spot timing guide.
-export function drawTitleScreen(c){
-  c.fillStyle = 'rgba(10,31,35,.72)';
-  c.fillRect(0, 0, 1280, 800);
-  c.textAlign = 'center';
-  c.fillStyle = '#f5ebd5';
-  c.font = 'bold 58px Georgia';
-  c.fillText('LAST LIGHT LAGOON', 640, 278);
-  c.font = '20px system-ui';
-  c.fillText('Hold to cast • click or press Space on the bite • reel in short pulls', 640, 327);
-  c.fillStyle = '#d8d9c7';
-  c.font = '17px system-ui';
-  c.fillText('DOCK  ·  Dawn, 06:00–12:00', 640, 390);
-  c.fillText('REED BEDS  ·  Morning to afternoon, 07:00–16:00', 640, 424);
-  c.fillText('DEEP WATER  ·  Late day, 14:00–19:00', 640, 458);
-  c.fillStyle = '#f1d8a8';
-  c.font = 'bold 20px system-ui';
-  c.fillText('Click or press Space to start', 640, 532);
-  c.textAlign = 'left';
+// Fixed slack, safe, and danger fields stay visible beneath the needle.
+function drawTensionMeter(ctx, tension){
+  const frame = { x: 415, y: 53, width: 390, height: 32 };
+  const track = { x: frame.x + 4, y: frame.y + 4, width: frame.width - 8, height: 24 };
+
+  ctx.fillStyle = 'rgba(13,43,47,.9)';
+  ctx.fillRect(frame.x, frame.y, frame.width, frame.height);
+  ctx.fillStyle = '#d4d1bd';
+  ctx.fillRect(track.x, track.y, track.width * .2, track.height);
+  ctx.fillStyle = '#477f64';
+  ctx.fillRect(track.x + track.width * .2, track.y, track.width * .52, track.height);
+  ctx.fillStyle = '#b85d46';
+  ctx.fillRect(track.x + track.width * .72, track.y, track.width * .28, track.height);
+
+  const boundedTension = clamp(tension, 0, 1);
+  const markerX = track.x + track.width * boundedTension;
+  ctx.fillStyle = boundedTension > .72 ? '#ffc05b' : '#f8efd9';
+  ctx.fillRect(markerX - 3, track.y - 3, 6, track.height + 6);
+  ctx.strokeStyle = '#f8ead0';
+  ctx.strokeRect(frame.x, frame.y, frame.width, frame.height);
+  ctx.fillStyle = '#fff';
+  ctx.font = '14px system-ui';
+  ctx.fillText('LINE TENSION  •  hold to reel, release to ease', frame.x, frame.y - 8);
 }
 
-// Daily score, best catch, and tomorrow's rising target.
-export function drawDayEnd(c, g){
-  const best = g.bestCatch || g.catches.reduce((top, fish) => !top || fish.value > top.value ? fish : top, null);
-  const bestText = best ? `${best.name}  ·  ${best.weight.toFixed(2)} kg` : 'No catch today';
-  const stars = g.dayValue >= g.target * 2 ? '★★★' : g.dayValue >= g.target ? '★★☆' : '★☆☆';
-  c.fillStyle = 'rgba(10,31,35,.78)';
-  c.fillRect(0, 0, 1280, 800);
-  c.textAlign = 'center';
-  c.fillStyle = '#f5ebd5';
-  c.font = 'bold 48px Georgia';
-  c.fillText(`DAY ${g.day} COMPLETE`, 640, 326);
-  c.font = '23px system-ui';
-  c.fillText(`Day value: ${g.dayValue} coins`, 640, 375);
-  c.fillText(`Best catch: ${bestText}`, 640, 416);
-  c.fillStyle = '#f1d8a8';
-  c.font = 'bold 25px system-ui';
-  c.fillText(stars, 640, 462);
-  c.fillStyle = '#e6e0cd';
-  c.font = '18px system-ui';
-  c.fillText(`Tomorrow's target: ${g.target + 100} coins`, 640, 504);
-  c.fillText('Press Space to fish another day', 640, 552);
-  c.textAlign = 'left';
+// Show the current charge fraction on a separate meter near the dock.
+function drawCastMeter(ctx, charge){
+  const amount = clamp(charge, 0, 1);
+  ctx.fillStyle = 'rgba(12,39,44,.9)';
+  ctx.fillRect(470, 658, 330, 34);
+  ctx.fillStyle = '#f0e6cd';
+  ctx.font = '14px system-ui';
+  ctx.fillText('CAST POWER', 481, 651);
+  ctx.fillStyle = '#d8c79d';
+  ctx.fillRect(480, 666, 310, 12);
+  ctx.fillStyle = '#4d887e';
+  ctx.fillRect(480, 666, 310 * amount, 12);
 }
 
-// Dusk hint appears only at the deep-water legendary window.
-export function drawDeepWaterHint(c, g){
-  if (g.spot !== 2 || g.hour < 17.5 || g.hour > 19 || g.mode === 'title' || g.mode === 'end') return;
-  c.fillStyle = 'rgba(10,36,41,.62)';
-  c.beginPath();
-  c.roundRect(374, 744, 532, 36, 18);
-  c.fill();
-  c.fillStyle = '#dce7d7';
-  c.font = '15px system-ui';
-  c.textAlign = 'center';
-  c.fillText('Something large moves in the deep...', 640, 768);
-  c.textAlign = 'left';
+// Opening screen explains the controls and the day's three fishing windows.
+export function drawTitleScreen(ctx){
+  ctx.fillStyle = 'rgba(10,31,35,.72)';
+  ctx.fillRect(0, 0, 1280, 800);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5ebd5';
+  ctx.font = 'bold 58px Georgia';
+  ctx.fillText('LAST LIGHT LAGOON', 640, 278);
+  ctx.font = '20px system-ui';
+  ctx.fillText('Hold to cast • click or press Space on the bite • reel in short pulls', 640, 327);
+  ctx.fillStyle = '#d8d9c7';
+  ctx.font = '17px system-ui';
+  ctx.fillText('DOCK  ·  Dawn, 06:00–12:00', 640, 390);
+  ctx.fillText('REED BEDS  ·  Morning to afternoon, 07:00–16:00', 640, 424);
+  ctx.fillText('DEEP WATER  ·  Late day, 14:00–19:00', 640, 458);
+  ctx.fillStyle = '#f1d8a8';
+  ctx.font = 'bold 20px system-ui';
+  ctx.fillText('Click or press Space to start', 640, 532);
+  ctx.textAlign = 'left';
 }
 
-export function drawCard(c, g){
-  if (!g.showCatch) return;
-  c.save();
-  c.shadowColor = 'rgba(5,20,24,.48)';
-  c.shadowBlur = 28;
-  c.shadowOffsetY = 12;
-  c.fillStyle = '#f5ecd7';
-  c.fillRect(330, 248, 620, 300);
-  c.restore();
-  c.strokeStyle = '#8e7656';
-  c.lineWidth = 2;
-  c.strokeRect(330, 248, 620, 300);
-  c.fillStyle = '#263c36';
-  c.font = 'bold 31px Georgia';
-  c.fillText(g.fish.name, 365, 302);
-  c.font = '21px system-ui';
-  c.fillText(`${g.weight.toFixed(2)} kg`, 365, 347);
-  c.fillText(`${g.lastValue} coins`, 365, 382);
-  if (g.newRecord){
-    c.fillStyle = '#f1d8a8';
-    c.beginPath();
-    c.roundRect(365, 405, 158, 34, 17);
-    c.fill();
-    c.fillStyle = '#684b2e';
-    c.font = 'bold 15px system-ui';
-    c.fillText('NEW RECORD', 381, 428)
-  }
-  drawFish(c, 785, 400, g.fish, 1.45, 0);
-  c.fillStyle = '#756046';
-  c.font = '15px system-ui';
-  c.fillText('Space / click to continue', 365, 515)
+// End-of-day report pairs the score with the best fish and next target.
+export function drawDayEnd(ctx, game){
+  const bestCatch = game.bestCatch || game.catches.reduce((best, entry) => {
+    return !best || entry.value > best.value ? entry : best;
+  }, null);
+  const bestLabel = bestCatch
+    ? `${bestCatch.name}  ·  ${bestCatch.weight.toFixed(2)} kg`
+    : 'No catch today';
+  const stars = game.dayValue >= game.target * 2
+    ? '★★★'
+    : game.dayValue >= game.target ? '★★☆' : '★☆☆';
+
+  ctx.fillStyle = 'rgba(10,31,35,.78)';
+  ctx.fillRect(0, 0, 1280, 800);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5ebd5';
+  ctx.font = 'bold 48px Georgia';
+  ctx.fillText(`DAY ${game.day} COMPLETE`, 640, 326);
+  ctx.font = '23px system-ui';
+  ctx.fillText(`Day value: ${game.dayValue} coins`, 640, 375);
+  ctx.fillText(`Best catch: ${bestLabel}`, 640, 416);
+  ctx.fillStyle = '#f1d8a8';
+  ctx.font = 'bold 25px system-ui';
+  ctx.fillText(stars, 640, 462);
+  ctx.fillStyle = '#e6e0cd';
+  ctx.font = '18px system-ui';
+  ctx.fillText(`Tomorrow's target: ${game.target + 100} coins`, 640, 504);
+  ctx.fillText('Press Space to fish another day', 640, 552);
+  ctx.textAlign = 'left';
 }
 
-export function drawOverlay(c, title, sub){
-  c.fillStyle = 'rgba(10,31,35,.72)';
-  c.fillRect(0, 0, 1280, 800);
-  c.textAlign = 'center';
-  c.fillStyle = '#f5ebd5';
-  c.font = 'bold 54px Georgia';
-  c.fillText(title, 640, 360);
-  c.font = '20px system-ui';
-  c.fillText(sub, 640, 410);
-  c.textAlign = 'left'
+// Hint text appears only at Deep Water during the sturgeon window.
+export function drawDeepWaterHint(ctx, game){
+  const duskWindow = game.hour >= 17.5 && game.hour <= 19;
+  const activeFishingDay = game.mode !== 'title' && game.mode !== 'end';
+  if (game.spot !== 2 || !duskWindow || !activeFishingDay) return;
+
+  ctx.fillStyle = 'rgba(10,36,41,.62)';
+  ctx.beginPath();
+  ctx.roundRect(374, 744, 532, 36, 18);
+  ctx.fill();
+  ctx.fillStyle = '#dce7d7';
+  ctx.font = '15px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('Something large moves in the deep...', 640, 768);
+  ctx.textAlign = 'left';
+}
+
+// Catch card pairs species art with its weight, coin value, and record status.
+export function drawCard(ctx, game){
+  if (!game.showCatch) return;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(5,20,24,.48)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = '#f5ecd7';
+  ctx.fillRect(330, 248, 620, 300);
+  ctx.restore();
+
+  ctx.strokeStyle = '#8e7656';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(330, 248, 620, 300);
+  ctx.fillStyle = '#263c36';
+  ctx.font = 'bold 31px Georgia';
+  ctx.fillText(game.fish.name, 365, 302);
+  ctx.font = '21px system-ui';
+  ctx.fillText(`${game.weight.toFixed(2)} kg`, 365, 347);
+  ctx.fillText(`${game.lastValue} coins`, 365, 382);
+
+  if (game.newRecord) drawRecordBadge(ctx);
+  drawFish(ctx, 785, 400, game.fish, 1.45, 0);
+  ctx.fillStyle = '#756046';
+  ctx.font = '15px system-ui';
+  ctx.fillText('Space / click to continue', 365, 515);
+}
+
+function drawRecordBadge(ctx){
+  ctx.fillStyle = '#f1d8a8';
+  ctx.beginPath();
+  ctx.roundRect(365, 405, 158, 34, 17);
+  ctx.fill();
+  ctx.fillStyle = '#684b2e';
+  ctx.font = 'bold 15px system-ui';
+  ctx.fillText('NEW RECORD', 381, 428);
+}
+
+// Reusable pause overlay for a short centered label and supporting line.
+export function drawOverlay(ctx, title, subtitle){
+  ctx.fillStyle = 'rgba(10,31,35,.72)';
+  ctx.fillRect(0, 0, 1280, 800);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5ebd5';
+  ctx.font = 'bold 54px Georgia';
+  ctx.fillText(title, 640, 360);
+  ctx.font = '20px system-ui';
+  ctx.fillText(subtitle, 640, 410);
+  ctx.textAlign = 'left';
 }

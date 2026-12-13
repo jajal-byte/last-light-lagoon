@@ -1,343 +1,415 @@
-// Sky, water, dock, and angler rendering
+// Canvas painting for the lagoon, its dock, and the fishing-day atmosphere.
 
-import {
-  W,
-  H,
-  clamp,
-  lerp
-} from './config.js';
+import { W, H, clamp, lerp } from './config.js';
 
-// Time-shifted sky, distant shore, and layered water
-export function drawWaterScene(ctx, game, t = 0){
-  const hour = Number.isFinite(game.hour) ? clamp(game.hour, 6, 19): 12;
-  const day = clamp((hour -6) / 13, 0, 1);
-  const dawn = clamp(1 -Math.abs(hour -6.5) / 2.6, 0, 1);
-  const dusk = clamp((hour -16) / 3, 0, 1);
-  const sunX = 130 + day * 1030;
-  const sunY = lerp(178, 325, Math.abs(day -.5) * 1.8);
+// Parse only the small color formats used by the sky palette.
+function readColorChannels(color){
+  if (typeof color !== 'string') return null;
+
+  if (color.startsWith('#') && color.length === 7){
+    const channels = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16));
+    return channels.every(Number.isFinite) ? channels : null;
+  }
+
+  if (color.startsWith('rgb(') && color.endsWith(')')){
+    const channels = color.slice(4, -1).split(',').map(part => Number(part.trim()));
+    if (channels.length !== 3 || !channels.every(Number.isFinite)) return null;
+    return channels.map(channel => clamp(channel, 0, 255));
+  }
+
+  return null;
+}
+
+// Blend colors without reparsing a generated color as though it were hex.
+export function mix(startColor, endColor, factor){
+  const start = readColorChannels(startColor) || [145, 197, 220];
+  const end = readColorChannels(endColor) || start;
+  const amount = Number.isFinite(factor) ? clamp(factor, 0, 1) : 0;
+  const blended = start.map((channel, index) => {
+    return Math.round(lerp(channel, end[index], amount));
+  });
+
+  return `rgb(${blended.join(',')})`;
+}
+
+function blendForTime(baseColor, morningColor, eveningColor, morningWeight, eveningWeight){
+  const morningBlend = mix(baseColor, morningColor, morningWeight);
+  return mix(morningBlend, eveningColor, eveningWeight);
+}
+
+// Return valid CSS colors for any hour, including malformed external input.
+export function skyColorsAtHour(inputHour){
+  const hour = Number.isFinite(inputHour) ? clamp(inputHour, 6, 19) : 12;
+  const morning = clamp(1 - Math.abs(hour - 6.5) / 2.6, 0, 1);
+  const evening = clamp((hour - 16) / 3, 0, 1);
+
+  return [
+    blendForTime('#91c5dc', '#dc8b86', '#24344b', morning, evening),
+    blendForTime('#c5e4e9', '#edb07d', '#e07842', morning, evening),
+    blendForTime('#e8eee0', '#f1ce9a', '#bb5660', morning, evening)
+  ];
+}
+
+// Add a canonical safe color so a malformed value cannot break a gradient.
+export function addSafeColorStop(gradient, offset, color, fallback){
+  const parsed = readColorChannels(color);
+  const chosen = parsed
+    ? `rgb(${parsed.map(Math.round).join(',')})`
+    : fallback;
+  gradient.addColorStop(offset, chosen);
+}
+
+// Compose sky, distant land, water depth, surface movement, and the dock.
+export function drawWaterScene(ctx, game, time = 0){
+  const hour = Number.isFinite(game.hour) ? clamp(game.hour, 6, 19) : 12;
+  const daylight = (hour - 6) / 13;
+  const sunPosition = {
+    x: 130 + daylight * 1030,
+    y: lerp(178, 325, Math.abs(daylight - .5) * 1.8)
+  };
   const sky = ctx.createLinearGradient(0, 0, 0, 430);
   const colors = skyColorsAtHour(hour);
+
   addSafeColorStop(sky, 0, colors[0], '#91c5dc');
   addSafeColorStop(sky, .58, colors[1], '#c5e4e9');
   addSafeColorStop(sky, 1, colors[2], '#e8eee0');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-  drawSun(ctx, sunX, sunY);
+
+  paintSun(ctx, sunPosition.x, sunPosition.y);
+  paintMountainLayers(ctx);
+  paintMorningMist(ctx);
+  paintWaterSurface(ctx, sunPosition.x, time);
+
+  if (game.spot === 1) paintReedBank(ctx, time);
+  paintDock(ctx);
+}
+
+// Paint the sun as a disc with soft atmospheric glow.
+function paintSun(ctx, x, y){
+  const halo = ctx.createRadialGradient(x, y, 9, x, y, 100);
+  halo.addColorStop(0, 'rgba(255,239,193,.4)');
+  halo.addColorStop(1, 'rgba(255,231,183,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - 100, y - 100, 200, 200);
+
+  ctx.fillStyle = '#fff0cf';
+  ctx.beginPath();
+  ctx.arc(x, y, 25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,248,222,.7)';
+  ctx.beginPath();
+  ctx.arc(x - 5, y - 6, 17, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Layer distant mountain ridges behind the lagoon.
+function paintMountainLayers(ctx){
   ctx.fillStyle = '#52696a';
   ctx.beginPath();
   ctx.moveTo(0, 350);
-  for (let x = 0;x <= W;x += 90) ctx.lineTo(x, 280 + Math.sin(x * .013) * 35);
+  for (let x = 0; x <= W; x += 90){
+    ctx.lineTo(x, 280 + Math.sin(x * .013) * 35);
+  }
   ctx.lineTo(W, 430);
   ctx.lineTo(0, 430);
   ctx.fill();
+
   ctx.fillStyle = '#405c55';
   ctx.beginPath();
   ctx.moveTo(0, 390);
-  for (let x = 0;x <= W;x += 36) ctx.lineTo(x, 330 + Math.sin(x * .032) * 17);
+  for (let x = 0; x <= W; x += 36){
+    ctx.lineTo(x, 330 + Math.sin(x * .032) * 17);
+  }
   ctx.lineTo(W, 450);
   ctx.lineTo(0, 450);
   ctx.fill();
-  for (let i = 0;i < 4;i++){
-    ctx.fillStyle = `rgba(247,239,212,${.1-i*.015})`;
-    ctx.fillRect(0, 370 + i * 22, W, 10)
+}
+
+// Thin horizontal haze sits between land and water.
+function paintMorningMist(ctx){
+  for (let band = 0; band < 4; band += 1){
+    ctx.fillStyle = `rgba(247,239,212,${.1 - band * .015})`;
+    ctx.fillRect(0, 370 + band * 22, W, 10);
   }
-  const water = ctx.createLinearGradient(0, 405, 0, H);
-  water.addColorStop(0, '#348486');
-  water.addColorStop(.18, '#1e666d');
-  water.addColorStop(.55, '#15545a');
-  water.addColorStop(1, '#0a303d');
-  ctx.fillStyle = water;
-  ctx.fillRect(0, 405, W, H -405);
+}
+
+// Paint water depth, glints, wave bands, and the sun's reflection.
+function paintWaterSurface(ctx, sunX, time){
+  const surface = ctx.createLinearGradient(0, 405, 0, H);
+  surface.addColorStop(0, '#348486');
+  surface.addColorStop(.18, '#1e666d');
+  surface.addColorStop(.55, '#15545a');
+  surface.addColorStop(1, '#0a303d');
+  ctx.fillStyle = surface;
+  ctx.fillRect(0, 405, W, H - 405);
+
   const depth = ctx.createLinearGradient(0, 405, 0, H);
   depth.addColorStop(0, 'rgba(11,56,65,0)');
   depth.addColorStop(.35, 'rgba(8,43,53,.12)');
   depth.addColorStop(1, 'rgba(3,24,36,.47)');
   ctx.fillStyle = depth;
-  ctx.fillRect(0, 405, W, H -405);
-  drawSunReflection(ctx, sunX, t);
-  for (let band = 0;band < 8;band++){
+  ctx.fillRect(0, 405, W, H - 405);
+
+  paintSunPath(ctx, sunX, time);
+  paintWaveBands(ctx, time);
+  paintSurfaceGlints(ctx, sunX, time);
+}
+
+function paintSunPath(ctx, sunX, time){
+  const reflection = ctx.createLinearGradient(0, 405, 0, 640);
+  reflection.addColorStop(0, 'rgba(255,231,180,.26)');
+  reflection.addColorStop(1, 'rgba(255,231,180,0)');
+  ctx.fillStyle = reflection;
+
+  for (let streak = 0; streak < 15; streak += 1){
+    const width = 34 + (streak % 4) * 21;
+    const drift = Math.sin(streak * 3 + time * .001) * 38;
+    ctx.fillRect(sunX - width / 2 + drift, 414 + streak * 14, width, 2 + streak % 3);
+  }
+}
+
+function paintWaveBands(ctx, time){
+  for (let band = 0; band < 8; band += 1){
     const y = 431 + band * 42;
     ctx.beginPath();
     ctx.moveTo(0, y);
-    for (let x = 0;x <= W;x += 40) ctx.lineTo(x, y + Math.sin(x * .018 + t * .001 + band) * 5);
-    ctx.strokeStyle = `rgba(122,201,189,${.12-band*.008})`;
-    ctx.lineWidth = band % 3 === 0 ? 3: 1.4;
-    ctx.stroke()
+    for (let x = 0; x <= W; x += 40){
+      const ripple = Math.sin(x * .018 + time * .001 + band) * 5;
+      ctx.lineTo(x, y + ripple);
+    }
+    ctx.strokeStyle = `rgba(122,201,189,${.12 - band * .008})`;
+    ctx.lineWidth = band % 3 === 0 ? 3 : 1.4;
+    ctx.stroke();
   }
-  for (let i = 0;i < 90;i++){
-    let x = (i * 197 + Math.sin(t * .0005 + i) * 26) % W,
-    y = 430 + (i * 83) % 350,
-    near = Math.max(0, 1 -Math.abs(x -sunX) / 230);
-    ctx.strokeStyle = `rgba(${Math.round(173+75*near)},${Math.round(221+22*near)},${Math.round(207-45*near)},${.13+(i%4)*.028+near*.3})`;
-    ctx.lineWidth = 1 + (i % 3) * .4;
+}
+
+function paintSurfaceGlints(ctx, sunX, time){
+  for (let glint = 0; glint < 90; glint += 1){
+    const x = (glint * 197 + Math.sin(time * .0005 + glint) * 26) % W;
+    const y = 430 + (glint * 83) % 350;
+    const sunBrightness = Math.max(0, 1 - Math.abs(x - sunX) / 230);
+    const red = Math.round(173 + 75 * sunBrightness);
+    const green = Math.round(221 + 22 * sunBrightness);
+    const blue = Math.round(207 - 45 * sunBrightness);
+    const opacity = .13 + (glint % 4) * .028 + sunBrightness * .3;
+
+    ctx.strokeStyle = `rgba(${red},${green},${blue},${opacity})`;
+    ctx.lineWidth = 1 + (glint % 3) * .4;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + 12 + (i % 7) * 3 + near * 10, y);
-    ctx.stroke()
-  }
-  if (game.spot === 1) drawReeds(ctx, t);
-  drawDock(ctx, game.spot);
-}
-
-// Sun disc, reflection, and shoreline plants
-function drawSun(c, x, y){
-  const glow = c.createRadialGradient(x, y, 9, x, y, 100);
-  glow.addColorStop(0, 'rgba(255,239,193,.4)');
-  glow.addColorStop(1, 'rgba(255,231,183,0)');
-  c.fillStyle = glow;
-  c.fillRect(x -100, y -100, 200, 200);
-  c.fillStyle = '#fff0cf';
-  c.beginPath();
-  c.arc(x, y, 25, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = 'rgba(255,248,222,.7)';
-  c.beginPath();
-  c.arc(x -5, y -6, 17, 0, Math.PI * 2);
-  c.fill()
-}
-
-function drawSunReflection(c, x, t){
-  const rg = c.createLinearGradient(0, 405, 0, 640);
-  rg.addColorStop(0, 'rgba(255,231,180,.26)');
-  rg.addColorStop(1, 'rgba(255,231,180,0)');
-  c.fillStyle = rg;
-  for (let i = 0;i < 15;i++){
-    const width = 34 + (i % 4) * 21,
-    offset = Math.sin(i * 3 + t * .001) * 38;
-    c.fillRect(x -width / 2 + offset, 414 + i * 14, width, 2 + (i % 3))
+    ctx.lineTo(x + 12 + (glint % 7) * 3 + sunBrightness * 10, y);
+    ctx.stroke();
   }
 }
 
-function drawReeds(c, t){
-  for (const base of [428, 475, 530, 1050, 1110, 1175]) for (let i = 0;i < 5;i++){
-    const x = base + i * 7,
-    y = 436 + (i % 3) * 5,
-    sway = Math.sin(t * .001 + base + i) * 5;
-    c.strokeStyle = i % 2 ? '#577653': '#687d54';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.moveTo(x, y + 45);
-    c.quadraticCurveTo(x + sway, y + 15, x + sway * 1.5, y -12 -(i % 3) * 5);
-    c.stroke();
-    c.fillStyle = '#81905b';
-    c.beginPath();
-    c.ellipse(x + sway * 1.5, y -13 -(i % 3) * 5, 3, 9, -.2, 0, Math.PI * 2);
-    c.fill()
+// Add wind-bent reed clusters only while fishing the Reed Beds.
+function paintReedBank(ctx, time){
+  const patches = [428, 475, 530, 1050, 1110, 1175];
+  for (const patchX of patches){
+    for (let reed = 0; reed < 5; reed += 1){
+      const baseY = 436 + (reed % 3) * 5;
+      const sway = Math.sin(time * .001 + patchX + reed) * 5;
+      const tipX = patchX + reed * 7 + sway * 1.5;
+      const tipY = baseY - 12 - (reed % 3) * 5;
+
+      ctx.strokeStyle = reed % 2 ? '#577653' : '#687d54';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(patchX + reed * 7, baseY + 45);
+      ctx.quadraticCurveTo(patchX + reed * 7 + sway, baseY + 15, tipX, tipY);
+      ctx.stroke();
+      ctx.fillStyle = '#81905b';
+      ctx.beginPath();
+      ctx.ellipse(tipX, tipY - 1, 3, 9, -.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
-function parseColor(color){
-  if (typeof color !== 'string') return null;
-  if (color[0] === '#' && color.length === 7){
-    const channels = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
-    return channels.every(Number.isFinite) ? channels: null;
+// The warm timber dock anchors the angler above the water plane.
+function paintDock(ctx){
+  ctx.fillStyle = '#765039';
+  ctx.beginPath();
+  ctx.moveTo(0, 535);
+  ctx.lineTo(310, 535);
+  ctx.lineTo(366, 594);
+  ctx.lineTo(0, 594);
+  ctx.fill();
+
+  ctx.strokeStyle = '#b88353';
+  for (let plankY = 546; plankY < 590; plankY += 14){
+    ctx.beginPath();
+    ctx.moveTo(0, plankY);
+    ctx.lineTo(340 - (plankY - 535), plankY);
+    ctx.stroke();
   }
-  if (color.startsWith('rgb(') && color.endsWith(')')){
-    const channels = color.slice(4, -1).split(',').map(part => Number(part.trim()));
-    return channels.length === 3 && channels.every(Number.isFinite)
-       ? channels.map(channel => clamp(channel, 0, 255))
-      : null;
+
+  ctx.fillStyle = '#553b2e';
+  for (const postX of [40, 280]) ctx.fillRect(postX, 590, 14, 114);
+  ctx.fillStyle = '#9d7049';
+  ctx.fillRect(0, 530, 320, 12);
+}
+
+// Draw the angler and return the point where the fishing line begins.
+export function drawAngler(ctx, tension = 0, pulledBack = false){
+  const feetY = 529;
+  const bodyX = 183;
+  const bend = Math.min(tension, 1);
+
+  ctx.fillStyle = 'rgba(13,30,31,.25)';
+  ctx.beginPath();
+  ctx.ellipse(bodyX, feetY + 5, 39, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#263d3a';
+  ctx.lineWidth = 12;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(bodyX - 8, feetY - 4);
+  ctx.lineTo(bodyX - 15, feetY - 43);
+  ctx.moveTo(bodyX + 8, feetY - 4);
+  ctx.lineTo(bodyX + 15, feetY - 43);
+  ctx.stroke();
+
+  ctx.fillStyle = '#567267';
+  ctx.beginPath();
+  ctx.moveTo(bodyX - 25, feetY - 98);
+  ctx.lineTo(bodyX + 24, feetY - 98);
+  ctx.lineTo(bodyX + 30, feetY - 48);
+  ctx.lineTo(bodyX - 26, feetY - 48);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#d2ad80';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(bodyX + 13, feetY - 84);
+  ctx.lineTo(bodyX + 35, feetY - 67);
+  ctx.lineTo(bodyX + 50, feetY - 78);
+  ctx.stroke();
+
+  ctx.fillStyle = '#c99365';
+  ctx.beginPath();
+  ctx.arc(bodyX, feetY - 113, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#354e49';
+  ctx.beginPath();
+  ctx.ellipse(bodyX, feetY - 122, 22, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(bodyX - 12, feetY - 137, 24, 14);
+
+  ctx.strokeStyle = '#683f2c';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(bodyX + 40, feetY - 75);
+  const tipX = pulledBack ? bodyX + 79 : bodyX + 238;
+  const tipY = pulledBack ? feetY - 161 : feetY - 174 + bend * 56;
+  ctx.quadraticCurveTo(bodyX + 116, feetY - 166 + bend * 45, tipX, tipY);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  return { x: tipX, y: tipY };
+}
+
+// Show a small woven creel that fills with the day's catch tails.
+export function drawCreel(ctx, catchCount = 0){
+  const left = 242;
+  const rimY = 515;
+  ctx.fillStyle = '#76573b';
+  ctx.beginPath();
+  ctx.moveTo(left, rimY);
+  ctx.lineTo(left + 43, rimY);
+  ctx.lineTo(left + 38, rimY + 24);
+  ctx.lineTo(left + 5, rimY + 24);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#c29a69';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(225,192,144,.7)';
+  for (let weave = 0; weave < 4; weave += 1){
+    ctx.beginPath();
+    ctx.moveTo(left + 5 + weave * 9, rimY + 3);
+    ctx.lineTo(left + 8 + weave * 8, rimY + 21);
+    ctx.stroke();
   }
-  return null;
-}
 
-export function mix(firstColor, secondColor, amount){
-  const first = parseColor(firstColor) || [145, 197, 220];
-  const second = parseColor(secondColor) || first;
-  const t = Number.isFinite(amount) ? clamp(amount, 0, 1): 0;
-  const channels = first.map((value, index) => Math.round(lerp(value, second[index], t)));
-  return 'rgb(' + channels.join(',') + ')';
-}
+  ctx.strokeStyle = '#67452f';
+  ctx.beginPath();
+  ctx.ellipse(left + 21, rimY, 22, 5, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
 
-function dayColor(base, dawnColor, duskColor, dawnAmount, duskAmount){
-  return mix(mix(base, dawnColor, dawnAmount), duskColor, duskAmount);
-}
-
-export function skyColorsAtHour(value){
-  const hour = Number.isFinite(value) ? clamp(value, 6, 19): 12;
-  const dawn = clamp(1 -Math.abs(hour -6.5) / 2.6, 0, 1);
-  const dusk = clamp((hour -16) / 3, 0, 1);
-  return [
-    dayColor('#91c5dc', '#dc8b86', '#24344b', dawn, dusk),
-    dayColor('#c5e4e9', '#edb07d', '#e07842', dawn, dusk),
-    dayColor('#e8eee0', '#f1ce9a', '#bb5660', dawn, dusk)
-  ];
-}
-
-export function addSafeColorStop(gradient, offset, color, fallback){
-  const channels = parseColor(color);
-  const safe = channels ? 'rgb(' + channels.map(Math.round).join(',') + ')': fallback;
-  gradient.addColorStop(offset, safe);
-}
-
-// Dock planks, angler, creel, and water effects
-function drawDock(c, spot){
-  c.fillStyle = '#765039';
-  c.beginPath();
-  c.moveTo(0, 535);
-  c.lineTo(310, 535);
-  c.lineTo(366, 594);
-  c.lineTo(0, 594);
-  c.fill();
-  c.strokeStyle = '#b88353';
-  for (let y = 546;y < 590;y += 14){
-    c.beginPath();
-    c.moveTo(0, y);
-    c.lineTo(340 -(y -535), y);
-    c.stroke()
-  }
-  c.fillStyle = '#553b2e';
-  for (let x of [40, 280]) c.fillRect(x, 590, 14, 114);
-  c.fillStyle = '#9d7049';
-  c.fillRect(0, 530, 320, 12);
-}
-
-export function drawAngler(c, tension = 0, pulled = false){
-  const x = 183,
-  ground = 529;
-  c.fillStyle = 'rgba(13,30,31,.25)';
-  c.beginPath();
-  c.ellipse(x, ground + 5, 39, 7, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = '#263d3a';
-  c.lineWidth = 12;
-  c.lineCap = 'round';
-  c.beginPath();
-  c.moveTo(x -8, ground -4);
-  c.lineTo(x -15, ground -43);
-  c.moveTo(x + 8, ground -4);
-  c.lineTo(x + 15, ground -43);
-  c.stroke();
-  c.fillStyle = '#567267';
-  c.beginPath();
-  c.moveTo(x -25, ground -98);
-  c.lineTo(x + 24, ground -98);
-  c.lineTo(x + 30, ground -48);
-  c.lineTo(x -26, ground -48);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = '#d2ad80';
-  c.lineWidth = 7;
-  c.beginPath();
-  c.moveTo(x + 13, ground -84);
-  c.lineTo(x + 35, ground -67);
-  c.lineTo(x + 50, ground -78);
-  c.stroke();
-  c.fillStyle = '#c99365';
-  c.beginPath();
-  c.arc(x, ground -113, 15, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#354e49';
-  c.beginPath();
-  c.ellipse(x, ground -122, 22, 7, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillRect(x -12, ground -137, 24, 14);
-  c.strokeStyle = '#683f2c';
-  c.lineWidth = 5;
-  c.beginPath();
-  c.moveTo(x + 40, ground -75);
-  const tipX = pulled ? x + 79: x + 238,
-  tipY = pulled ? ground -161: ground -174 + Math.min(tension, 1) * 56;
-  c.quadraticCurveTo(x + 116, ground -166 + Math.min(tension, 1) * 45, tipX, tipY);
-  c.stroke();
-  c.lineCap = 'butt';
-  return {
-    x: tipX,
-    y: tipY
-  }
-}
-
-export function drawCreel(c, count = 0){
-  const x = 242,
-  y = 515;
-  c.fillStyle = '#76573b';
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(x + 43, y);
-  c.lineTo(x + 38, y + 24);
-  c.lineTo(x + 5, y + 24);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = '#c29a69';
-  c.lineWidth = 2;
-  c.stroke();
-  c.strokeStyle = 'rgba(225,192,144,.7)';
-  for (let i = 0;i < 4;i++){
-    c.beginPath();
-    c.moveTo(x + 5 + i * 9, y + 3);
-    c.lineTo(x + 8 + i * 8, y + 21);
-    c.stroke()
-  }
-  c.strokeStyle = '#67452f';
-  c.beginPath();
-  c.ellipse(x + 21, y, 22, 5, 0, Math.PI, Math.PI * 2);
-  c.stroke();
-  const colors = ['#78a982',
-  '#9ca455',
-  '#71979b',
-  '#d1a94d',
-  '#b87953',
-  '#7790a5'];
-  for (let i = 0;i < Math.min(count, 6);i++){
-    const px = x + 8 + i * 5,
-    py = y -3 -(i % 2) * 6;
-    c.fillStyle = colors[i];
-    c.beginPath();
-    c.moveTo(px, py);
-    c.lineTo(px -5, py -11);
-    c.lineTo(px + 1, py -8);
-    c.lineTo(px + 5, py -15);
-    c.lineTo(px + 4, py -3);
-    c.closePath();
-    c.fill()
+  const tailColors = ['#78a982', '#9ca455', '#71979b', '#d1a94d', '#b87953', '#7790a5'];
+  const visibleTails = Math.min(catchCount, tailColors.length);
+  for (let index = 0; index < visibleTails; index += 1){
+    const tailX = left + 8 + index * 5;
+    const tailY = rimY - 3 - (index % 2) * 6;
+    ctx.fillStyle = tailColors[index];
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(tailX - 5, tailY - 11);
+    ctx.lineTo(tailX + 1, tailY - 8);
+    ctx.lineTo(tailX + 5, tailY - 15);
+    ctx.lineTo(tailX + 4, tailY - 3);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
-export function drawRipples(c, x, y, r, alpha = 1){
-  c.strokeStyle = `rgba(205,239,220,${alpha})`;
-  c.lineWidth = 2;
-  c.beginPath();
-  c.ellipse(x, y, r, r * .28, 0, 0, Math.PI * 2);
-  c.stroke()
+// Surface rings make a bobber landing and fish movement easy to read.
+export function drawRipples(ctx, x, y, radius, opacity = 1){
+  ctx.strokeStyle = `rgba(205,239,220,${opacity})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y, radius, radius * .28, 0, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
-export function drawSplash(c, x, y, power = 1){
-  for (let i = 0;i < 8;i++){
-    const a = i * Math.PI / 4;
-    c.fillStyle = '#d7ead7';
-    c.beginPath();
-    c.arc(x + Math.cos(a) * power * 14, y + Math.sin(a) * power * 9, 2.5, 0, Math.PI * 2);
-    c.fill()
-  }
-}
-
-export function drawSplashCrown(c, x, y){
-  c.strokeStyle = '#d7eee0';
-  c.lineWidth = 3;
-  for (const side of [ -1, 1]){
-    c.beginPath();
-    c.moveTo(x + side * 104, y + 18);
-    c.quadraticCurveTo(x + side * 81, y + 13, x + side * 68, y -10);
-    c.quadraticCurveTo(x + side * 55, y -34, x + side * 42, y -13);
-    c.quadraticCurveTo(x + side * 29, y + 3, x + side * 12, y + 13);
-    c.stroke()
-  }
-  c.fillStyle = '#e7f1dc';
-  for (const [dx, dy, r] of [[ -58, -48, 3], [ -82, -35, 2.5], [57, -47, 3], [83, -32, 2.5]]){
-    c.beginPath();
-    c.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-    c.fill()
+// Short radial beads mark splashes from a fish run.
+export function drawSplash(ctx, x, y, scale = 1){
+  ctx.fillStyle = '#d7ead7';
+  for (let bead = 0; bead < 8; bead += 1){
+    const angle = bead * Math.PI / 4;
+    const beadX = x + Math.cos(angle) * scale * 14;
+    const beadY = y + Math.sin(angle) * scale * 9;
+    ctx.beginPath();
+    ctx.arc(beadX, beadY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
-export function drawWaterlineRipples(c, x, y){
-  c.strokeStyle = 'rgba(211,239,222,.65)';
-  c.lineWidth = 2;
-  for (const [w, h, a] of [[62, 10, .75], [91, 15, .47], [124, 18, .28]]){
-    c.globalAlpha = a;
-    c.beginPath();
-    c.ellipse(x, y, w, h, 0, Math.PI, Math.PI * 2);
-    c.stroke()
+// A breaking-water crown with droplets and expanding rings for the cover.
+export function drawSplashCrown(ctx, x, y){
+  ctx.strokeStyle = '#d7eee0';
+  ctx.lineWidth = 3;
+  for (const side of [-1, 1]){
+    ctx.beginPath();
+    ctx.moveTo(x + side * 104, y + 18);
+    ctx.quadraticCurveTo(x + side * 81, y + 13, x + side * 68, y - 10);
+    ctx.quadraticCurveTo(x + side * 55, y - 34, x + side * 42, y - 13);
+    ctx.quadraticCurveTo(x + side * 29, y + 3, x + side * 12, y + 13);
+    ctx.stroke();
   }
-  c.globalAlpha = 1
+
+  ctx.fillStyle = '#e7f1dc';
+  const droplets = [[-58, -48, 3], [-82, -35, 2.5], [57, -47, 3], [83, -32, 2.5]];
+  for (const [offsetX, offsetY, radius] of droplets){
+    ctx.beginPath();
+    ctx.arc(x + offsetX, y + offsetY, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+export function drawWaterlineRipples(ctx, x, y){
+  ctx.strokeStyle = 'rgba(211,239,222,.65)';
+  ctx.lineWidth = 2;
+  const rings = [[62, 10, .75], [91, 15, .47], [124, 18, .28]];
+  for (const [width, height, opacity] of rings){
+    ctx.globalAlpha = opacity;
+    ctx.beginPath();
+    ctx.ellipse(x, y, width, height, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
