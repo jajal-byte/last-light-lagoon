@@ -20,11 +20,14 @@ export function drawFish(ctx, x, y, species, scale = 1, tailPhase = 0){
 
   drawTailBehindBody(ctx, kind, bodyColor, tailPhase);
   drawSpeciesBody(ctx, kind, bodyColor);
+  if (kind === 'Pike' || kind === 'Golden Koi') drawBodyShading(ctx, kind);
   drawPaleBelly(ctx, kind, bellyColor);
   drawSpeciesMarkings(ctx, kind);
   if (kind === 'Catfish') drawCatfishWhiskers(ctx);
   if (kind === 'Lagoon Sturgeon') drawSturgeonArmor(ctx);
   if (kind === 'Golden Koi') drawKoiFins(ctx, tailPhase);
+  if (kind === 'Golden Koi') drawKoiBarbels(ctx);
+  if (kind === 'Pike') drawPikeGill(ctx);
   drawEyeAndMouth(ctx, kind);
 
   ctx.restore();
@@ -35,8 +38,9 @@ function drawSpeciesBody(ctx, kind, color){
   switch (kind){
     case 'Pike':
       fillShape(ctx, color, [
-        [-55, -4], [-39, -13], [-11, -15], [17, -13], [38, -10],
-        [51, -6], [64, -3], [51, 1], [35, 7], [11, 12], [-18, 11], [-42, 7]
+        [-56, -3], [-43, -12], [-22, -15], [4, -14], [27, -11],
+        [43, -8], [58, -5], [68, -2], [59, 1], [43, 5], [23, 10],
+        [-5, 13], [-32, 10], [-49, 5]
       ]);
       break;
     case 'Catfish':
@@ -80,6 +84,26 @@ function drawSpeciesBody(ctx, kind, color){
         [-44, -10], [-30, -22], [0, -24], [30, -15], [48, 0],
         [30, 18], [0, 25], [-30, 18]
       ]);
+  }
+}
+
+// A flank wash gives the two largest game fish a dorsal-to-belly turn.
+function drawBodyShading(ctx, kind){
+  const gradient = ctx.createLinearGradient(0, -17, 0, 14);
+  gradient.addColorStop(0, kind === 'Pike' ? '#46513b' : '#b95836');
+  gradient.addColorStop(.48, kind === 'Pike' ? '#a0a65a' : '#efa84e');
+  gradient.addColorStop(1, kind === 'Pike' ? '#e0d39d' : '#fff0c1');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.ellipse(7, 0, 53, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (kind === 'Golden Koi'){
+    ctx.fillStyle = '#bd4b37';
+    for (const [x, y, rx, ry] of [[-24,-5,9,5],[1,4,11,5],[25,-4,8,4]]){
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, -.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -166,10 +190,10 @@ function drawSpeciesMarkings(ctx, kind){
     }
   }
   if (kind === 'Pike'){
-    for (let barX = -30; barX < 30; barX += 14){
+    for (let barX = -32; barX < 30; barX += 14){
       ctx.beginPath();
-      ctx.moveTo(barX, -12);
-      ctx.lineTo(barX + 9, 9);
+      ctx.moveTo(barX + 2, -11 + (barX % 3));
+      ctx.quadraticCurveTo(barX - 1, -1, barX + 8, 7 + (barX % 4));
       ctx.stroke();
     }
   }
@@ -211,6 +235,26 @@ function drawCatfishWhiskers(ctx){
     ctx.quadraticCurveTo(60, 5 + side * 3, 69, 12 * side);
     ctx.stroke();
   }
+}
+
+function drawKoiBarbels(ctx){
+  ctx.strokeStyle = 'rgba(115,65,39,.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(48, 1);
+  ctx.quadraticCurveTo(55, 7, 57, 13);
+  ctx.moveTo(49, 3);
+  ctx.quadraticCurveTo(59, 3, 62, 8);
+  ctx.stroke();
+}
+
+function drawPikeGill(ctx){
+  ctx.strokeStyle = 'rgba(55,67,45,.68)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(26, -12);
+  ctx.quadraticCurveTo(39, -2, 28, 11);
+  ctx.stroke();
 }
 
 function drawSturgeonArmor(ctx){
@@ -259,9 +303,14 @@ function drawKoiFins(ctx, phase){
 // The Pike's snout coordinate is also the fishing-line attachment point.
 function drawEyeAndMouth(ctx, kind){
   const eyeX = kind === 'Pike' ? 47 : 32;
+  ctx.strokeStyle = '#e7aa4c';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(eyeX, -5, 3.6, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fillStyle = '#f6e9c7';
   ctx.beginPath();
-  ctx.arc(eyeX, -5, 4, 0, Math.PI * 2);
+  ctx.arc(eyeX, -5, 2.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#162e31';
   ctx.beginPath();

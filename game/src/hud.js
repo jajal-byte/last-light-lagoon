@@ -17,15 +17,15 @@ export function drawHud(ctx, game){
 
 function drawDayPanel(ctx, game){
   ctx.fillStyle = 'rgba(14,43,46,.88)';
-  ctx.fillRect(18, 18, 270, 102);
+  ctx.fillRect(18, 18, 224, 102);
   ctx.fillStyle = '#f7eedb';
   ctx.font = 'bold 21px system-ui';
-  ctx.fillText(`DAY ${game.day}  •  ${hourLabel(game.hour)}`, 34, 45);
+  ctx.fillText(`DAY ${game.day}  •  ${hourLabel(game.hour)}`, 32, 45);
   ctx.font = '17px system-ui';
-  ctx.fillText(`Caught ${game.catches.length}     ◉ ${game.coins}`, 34, 73);
+  ctx.fillText(`Caught ${game.catches.length}  ◉ ${game.coins}`, 32, 73);
   ctx.fillStyle = '#d3d6c3';
   ctx.font = '14px system-ui';
-  ctx.fillText(`Target ${game.target} by dusk`, 34, 102);
+  ctx.fillText(`Target ${game.target} by dusk`, 32, 102);
 }
 
 // A dark plate carries current spot and the three clickable location tabs.
@@ -36,7 +36,7 @@ function drawSpotSelector(ctx, game){
   ctx.fill();
 
   ctx.fillStyle = '#f6ead2';
-  ctx.font = 'bold 13px system-ui';
+  ctx.font = 'bold 15px system-ui';
   ctx.fillText(`SPOT  ${SPOTS[game.spot].name.toUpperCase()}`, 934, 39);
 
   const choices = [
@@ -54,7 +54,7 @@ function drawSpotSelector(ctx, game){
     ctx.fill();
 
     ctx.fillStyle = selected ? '#fff2d8' : '#c8d8cc';
-    ctx.font = selected ? 'bold 14px system-ui' : '13px system-ui';
+    ctx.font = selected ? 'bold 15px system-ui' : '14px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(choice.text, choice.x + choice.width / 2, 68);
   }
@@ -64,17 +64,21 @@ function drawSpotSelector(ctx, game){
 // Recent fish use one compact row each and disappear behind larger panels.
 function drawRecentCatchStrip(ctx, game){
   const recent = game.catches.slice(-3).reverse();
+  if (recent.length === 0) return;
   const stripY = 92;
   const stripHeight = 38 + recent.length * 25 + 27;
 
-  ctx.fillStyle = 'rgba(12,42,46,.56)';
+  ctx.fillStyle = 'rgba(8,31,35,.94)';
   ctx.fillRect(1018, stripY, 244, stripHeight);
+  ctx.strokeStyle = '#b98855';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(1018.5, stripY + .5, 243, stripHeight - 1);
   ctx.fillStyle = '#f6ead2';
-  ctx.font = 'bold 13px system-ui';
+  ctx.font = 'bold 15px system-ui';
   ctx.fillText('RECENT CATCH', 1030, stripY + 19);
 
   recent.forEach((catchEntry, index) => {
-    ctx.font = '13px system-ui';
+    ctx.font = '14px system-ui';
     ctx.fillStyle = '#e6d8bd';
     ctx.fillText(
       `${catchEntry.name} ${catchEntry.weight.toFixed(1)}kg · ${catchEntry.value} coins`,
@@ -84,7 +88,7 @@ function drawRecentCatchStrip(ctx, game){
   });
 
   ctx.fillStyle = '#c6c5a9';
-  ctx.font = 'bold 13px system-ui';
+  ctx.font = 'bold 14px system-ui';
   ctx.fillText(`DAY TOTAL    ${game.dayValue}`, 1030, stripY + stripHeight - 8);
 }
 
@@ -111,20 +115,56 @@ function drawTensionMeter(ctx, tension){
   ctx.fillStyle = '#fff';
   ctx.font = '14px system-ui';
   ctx.fillText('LINE TENSION  •  hold to reel, release to ease', frame.x, frame.y - 8);
+  if (boundedTension > .65) drawFightDramaBanner(ctx);
 }
 
-// Show the current charge fraction on a separate meter near the dock.
+// Put cast charge in the same sky slot as tension, away from the water.
 function drawCastMeter(ctx, charge){
   const amount = clamp(charge, 0, 1);
+  const x = 415;
+  const y = 53;
   ctx.fillStyle = 'rgba(12,39,44,.9)';
-  ctx.fillRect(470, 658, 330, 34);
+  ctx.fillRect(x, y, 390, 32);
   ctx.fillStyle = '#f0e6cd';
-  ctx.font = '14px system-ui';
-  ctx.fillText('CAST POWER', 481, 651);
+  ctx.font = 'bold 15px system-ui';
+  ctx.fillText('CAST POWER', x, y - 8);
   ctx.fillStyle = '#d8c79d';
-  ctx.fillRect(480, 666, 310, 12);
+  ctx.fillRect(x + 4, y + 10, 382, 16);
   ctx.fillStyle = '#4d887e';
-  ctx.fillRect(480, 666, 310 * amount, 12);
+  ctx.fillRect(x + 4, y + 10, 382 * amount, 16);
+}
+
+function drawFightDramaBanner(ctx){
+  ctx.fillStyle = 'rgba(111,43,34,.94)';
+  ctx.beginPath();
+  ctx.roundRect(482, 101, 256, 38, 19);
+  ctx.fill();
+  ctx.strokeStyle = '#f1b65f';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#fff0cf';
+  ctx.font = 'bold 18px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('SURGING — EASE OFF!', 610, 127);
+  ctx.textAlign = 'left';
+}
+
+// A real bite state gets a high contrast prompt beside the plunged bobber.
+export function drawBiteCue(ctx, x, y){
+  const left = clamp(x - 115, 280, 890);
+  const top = clamp(y - 56, 350, 435);
+  ctx.fillStyle = 'rgba(125,54,27,.96)';
+  ctx.beginPath();
+  ctx.roundRect(left, top, 230, 42, 20);
+  ctx.fill();
+  ctx.strokeStyle = '#ffd06c';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff2d1';
+  ctx.font = 'bold 20px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('BITE! CLICK / SPACE', left + 115, top + 28);
+  ctx.textAlign = 'left';
 }
 
 // Opening screen explains the controls and the day's three fishing windows.
@@ -205,34 +245,39 @@ export function drawCard(ctx, game){
   ctx.shadowBlur = 28;
   ctx.shadowOffsetY = 12;
   ctx.fillStyle = '#f5ecd7';
-  ctx.fillRect(330, 248, 620, 300);
+  ctx.fillRect(330, 248, 620, 322);
   ctx.restore();
 
   ctx.strokeStyle = '#8e7656';
   ctx.lineWidth = 2;
-  ctx.strokeRect(330, 248, 620, 300);
+  ctx.strokeRect(330, 248, 620, 322);
   ctx.fillStyle = '#263c36';
   ctx.font = 'bold 31px Georgia';
   ctx.fillText(game.fish.name, 365, 302);
   ctx.font = '21px system-ui';
   ctx.fillText(`${game.weight.toFixed(2)} kg`, 365, 347);
   ctx.fillText(`${game.lastValue} coins`, 365, 382);
+  const habitat = SPOTS[game.spot]?.name || 'Lagoon';
+  const timeName = game.hour >= 16.5 ? 'Golden Hour' : game.hour < 10 ? 'Morning' : 'Midday';
+  ctx.fillStyle = '#756046';
+  ctx.font = 'bold 15px system-ui';
+  ctx.fillText(`${habitat} · ${timeName}`, 365, 410);
 
   if (game.newRecord) drawRecordBadge(ctx);
   drawFish(ctx, 785, 400, game.fish, 1.45, 0);
   ctx.fillStyle = '#756046';
-  ctx.font = '15px system-ui';
-  ctx.fillText('Space / click to continue', 365, 515);
+  ctx.font = '16px system-ui';
+  ctx.fillText('Space / click to continue', 365, 535);
 }
 
 function drawRecordBadge(ctx){
   ctx.fillStyle = '#f1d8a8';
   ctx.beginPath();
-  ctx.roundRect(365, 405, 158, 34, 17);
+  ctx.roundRect(365, 427, 142, 32, 16);
   ctx.fill();
   ctx.fillStyle = '#684b2e';
-  ctx.font = 'bold 15px system-ui';
-  ctx.fillText('NEW RECORD', 381, 428);
+  ctx.font = 'bold 14px system-ui';
+  ctx.fillText('NEW RECORD', 379, 448);
 }
 
 // Reusable pause overlay for a short centered label and supporting line.

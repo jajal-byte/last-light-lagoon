@@ -79,10 +79,74 @@ export function drawWaterScene(ctx, game, time = 0){
   paintSun(ctx, sunPosition.x, sunPosition.y);
   paintMountainLayers(ctx);
   paintMorningMist(ctx);
-  paintWaterSurface(ctx, sunPosition.x, time);
-
+  paintWaterSurface(ctx, sunPosition.x, time, colors[2], game.spot);
+  // Surface light belongs beneath every foreground object in the scene.
+  drawSunPathReflection(ctx, sunPosition.x, time);
+  paintMountainReflection(ctx);
+  spotAtmosphere(ctx, game.spot, hour, time);
   if (game.spot === 1) paintReedBank(ctx, time);
   paintDock(ctx);
+  drawDockLantern(ctx, hour);
+}
+
+// Give every fishing location a large, readable shoreline landmark.
+export function spotAtmosphere(ctx, spot, hour, time){
+  if (spot === 0) drawBoathouse(ctx);
+  if (spot === 1) drawLilyPads(ctx, time);
+  if (spot === 2) drawDeepHeadlandAndBuoy(ctx, hour);
+}
+
+function drawBoathouse(ctx){
+  ctx.fillStyle = '#344c48';
+  ctx.fillRect(1020, 326, 94, 48);
+  ctx.beginPath();
+  ctx.moveTo(1008, 327);
+  ctx.lineTo(1067, 289);
+  ctx.lineTo(1127, 327);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d0a36e';
+  ctx.fillRect(1058, 343, 18, 31);
+  ctx.fillStyle = '#93aa9b';
+  ctx.fillRect(1032, 337, 16, 13);
+  ctx.fillRect(1086, 337, 16, 13);
+}
+
+function drawDeepHeadlandAndBuoy(ctx, hour){
+  ctx.fillStyle = '#293f45';
+  ctx.beginPath();
+  ctx.moveTo(1068, 405);
+  ctx.lineTo(1100, 373);
+  ctx.lineTo(1144, 351);
+  ctx.lineTo(1185, 369);
+  ctx.lineTo(1235, 341);
+  ctx.lineTo(1300, 405);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f4e7cf';
+  ctx.fillRect(866, 386, 12, 32);
+  ctx.fillStyle = '#c64e42';
+  ctx.fillRect(866, 386, 12, 10);
+  ctx.fillRect(866, 406, 12, 10);
+  ctx.fillStyle = '#5b4032';
+  ctx.fillRect(861, 417, 22, 4);
+}
+
+function drawLilyPads(ctx, time){
+  const pads = [[530, 472], [575, 495], [655, 463], [711, 490]];
+  pads.forEach(([x, y], index) => {
+    ctx.fillStyle = 'rgba(70,132,99,.9)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 19, 7, Math.sin(time * .0004 + index) * .05, .2, Math.PI * 1.92);
+    ctx.lineTo(x, y);
+    ctx.fill();
+    if (index === 1 || index === 3){
+      ctx.fillStyle = '#fff0d4';
+      ctx.beginPath();
+      ctx.arc(x + 5, y - 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
 }
 
 // Paint the sun as a disc with soft atmospheric glow.
@@ -108,39 +172,44 @@ function paintMountainLayers(ctx){
   ctx.fillStyle = '#52696a';
   ctx.beginPath();
   ctx.moveTo(0, 350);
-  for (let x = 0; x <= W; x += 90){
+  for (let x = 0; x <= W + 100; x += 90){
     ctx.lineTo(x, 280 + Math.sin(x * .013) * 35);
   }
-  ctx.lineTo(W, 430);
+  ctx.lineTo(W + 100, 430);
   ctx.lineTo(0, 430);
   ctx.fill();
 
   ctx.fillStyle = '#405c55';
   ctx.beginPath();
   ctx.moveTo(0, 390);
-  for (let x = 0; x <= W; x += 36){
+  for (let x = 0; x <= W + 100; x += 36){
     ctx.lineTo(x, 330 + Math.sin(x * .032) * 17);
   }
-  ctx.lineTo(W, 450);
+  ctx.lineTo(W + 100, 450);
   ctx.lineTo(0, 450);
   ctx.fill();
 }
 
 // Thin horizontal haze sits between land and water.
 function paintMorningMist(ctx){
-  for (let band = 0; band < 4; band += 1){
-    ctx.fillStyle = `rgba(247,239,212,${.1 - band * .015})`;
-    ctx.fillRect(0, 370 + band * 22, W, 10);
-  }
+  const mist = ctx.createLinearGradient(0, 370, 0, 430);
+  mist.addColorStop(0, 'rgba(247,239,212,0)');
+  mist.addColorStop(.45, 'rgba(247,239,212,.18)');
+  mist.addColorStop(1, 'rgba(247,239,212,0)');
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 370, W, 60);
 }
 
 // Paint water depth, glints, wave bands, and the sun's reflection.
-function paintWaterSurface(ctx, sunX, time){
+function paintWaterSurface(ctx, sunX, time, horizonColor, spot){
   const surface = ctx.createLinearGradient(0, 405, 0, H);
-  surface.addColorStop(0, '#348486');
-  surface.addColorStop(.18, '#1e666d');
-  surface.addColorStop(.55, '#15545a');
-  surface.addColorStop(1, '#0a303d');
+  const upperWater = mix('#348486', horizonColor, .48);
+  const middleWater = spot === 2 ? '#174b58' : '#1e666d';
+  const deepWater = spot === 2 ? '#071e35' : '#0a303d';
+  surface.addColorStop(0, upperWater);
+  surface.addColorStop(.34, middleWater);
+  surface.addColorStop(.62, spot === 2 ? '#103c4c' : '#15545a');
+  surface.addColorStop(1, deepWater);
   ctx.fillStyle = surface;
   ctx.fillRect(0, 405, W, H - 405);
 
@@ -151,22 +220,40 @@ function paintWaterSurface(ctx, sunX, time){
   ctx.fillStyle = depth;
   ctx.fillRect(0, 405, W, H - 405);
 
-  paintSunPath(ctx, sunX, time);
   paintWaveBands(ctx, time);
   paintSurfaceGlints(ctx, sunX, time);
 }
 
-function paintSunPath(ctx, sunX, time){
+// Twenty-two tapering strokes carry the sun's color into the water.
+export function drawSunPathReflection(ctx, sunX, time){
   const reflection = ctx.createLinearGradient(0, 405, 0, 640);
-  reflection.addColorStop(0, 'rgba(255,231,180,.26)');
+  reflection.addColorStop(0, 'rgba(255,209,126,.62)');
   reflection.addColorStop(1, 'rgba(255,231,180,0)');
   ctx.fillStyle = reflection;
 
-  for (let streak = 0; streak < 15; streak += 1){
-    const width = 34 + (streak % 4) * 21;
-    const drift = Math.sin(streak * 3 + time * .001) * 38;
-    ctx.fillRect(sunX - width / 2 + drift, 414 + streak * 14, width, 2 + streak % 3);
+  for (let streak = 0; streak < 22; streak += 1){
+    const taper = 1 - streak / 26;
+    const width = (48 + (streak % 5) * 21) * taper;
+    const drift = Math.sin(streak * 3 + time * .001) * (12 + streak * .7);
+    ctx.globalAlpha = .82 - streak * .018;
+    ctx.fillRect(sunX - width / 2 + drift, 414 + streak * 11, width, 2 + streak % 3);
   }
+  ctx.globalAlpha = 1;
+}
+
+// Break a faint inverted ridge reflection into the surface texture.
+function paintMountainReflection(ctx){
+  ctx.save();
+  ctx.globalAlpha = .15;
+  ctx.fillStyle = '#c0b39a';
+  ctx.beginPath();
+  ctx.moveTo(0, 406);
+  for (let x = 0; x <= W + 100; x += 90) ctx.lineTo(x, 420 - Math.sin(x * .013) * 18);
+  ctx.lineTo(W + 100, 435);
+  ctx.lineTo(0, 435);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function paintWaveBands(ctx, time){
@@ -225,37 +312,72 @@ function paintReedBank(ctx, time){
       ctx.fill();
     }
   }
+  for (const [x, y] of [[1050, 712], [1100, 735], [1160, 700]]){
+    ctx.strokeStyle = '#425c45';
+    ctx.lineWidth = 5;
+    for (let stem = 0; stem < 3; stem += 1){
+      ctx.beginPath();
+      ctx.moveTo(x + stem * 8, 800);
+      ctx.quadraticCurveTo(x + stem * 8 - 8, 750, x + stem * 8 - 6, y);
+      ctx.stroke();
+      ctx.fillStyle = '#70543b';
+      ctx.fillRect(x + stem * 8 - 8, y - 15, 6, 21);
+    }
+  }
 }
 
 // The warm timber dock anchors the angler above the water plane.
 function paintDock(ctx){
   ctx.fillStyle = '#765039';
-  ctx.beginPath();
-  ctx.moveTo(0, 535);
-  ctx.lineTo(310, 535);
-  ctx.lineTo(366, 594);
-  ctx.lineTo(0, 594);
-  ctx.fill();
+  ctx.fillRect(0, 535, 334, 59);
 
   ctx.strokeStyle = '#b88353';
   for (let plankY = 546; plankY < 590; plankY += 14){
     ctx.beginPath();
     ctx.moveTo(0, plankY);
-    ctx.lineTo(340 - (plankY - 535), plankY);
+    ctx.lineTo(330, plankY);
     ctx.stroke();
   }
 
   ctx.fillStyle = '#553b2e';
   for (const postX of [40, 280]) ctx.fillRect(postX, 590, 14, 114);
   ctx.fillStyle = '#9d7049';
-  ctx.fillRect(0, 530, 320, 12);
+  ctx.fillRect(0, 530, 334, 12);
+}
+
+// A lantern warms the dock and the water directly beneath its post.
+export function drawDockLantern(ctx, hour){
+  const strength = hour < 8 || hour > 16.5 ? .88 : .2;
+  const glow = ctx.createRadialGradient(307, 500, 3, 307, 500, 100);
+  glow.addColorStop(0, `rgba(255,185,81,${.34 * strength})`);
+  glow.addColorStop(1, 'rgba(255,185,81,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(205, 397, 205, 190);
+  ctx.fillStyle = '#493c32';
+  ctx.fillRect(296, 464, 7, 67);
+  ctx.fillRect(287, 463, 25, 4);
+  ctx.fillRect(290, 480, 19, 4);
+  ctx.fillStyle = '#f7c466';
+  ctx.fillRect(292, 467, 15, 13);
+  ctx.strokeStyle = '#6b4c32';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(292, 467, 15, 13);
+  ctx.fillStyle = `rgba(255,204,111,${.22 * strength})`;
+  ctx.fillRect(289, 594, 22, 48);
+  ctx.strokeStyle = `rgba(246,223,176,${.25 * strength})`;
+  for (let ring = 0; ring < 3; ring += 1){
+    ctx.beginPath();
+    ctx.ellipse(300, 617 + ring * 8, 20 + ring * 12, 3 + ring, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
 // Draw the angler and return the point where the fishing line begins.
 export function drawAngler(ctx, tension = 0, pulledBack = false){
   const feetY = 529;
   const bodyX = 183;
-  const bend = Math.min(tension, 1);
+  const effort = clamp(tension, 0, 1);
+  const lean = effort * 9;
 
   ctx.fillStyle = 'rgba(13,30,31,.25)';
   ctx.beginPath();
@@ -263,49 +385,74 @@ export function drawAngler(ctx, tension = 0, pulledBack = false){
   ctx.fill();
 
   ctx.strokeStyle = '#263d3a';
-  ctx.lineWidth = 12;
+  ctx.lineWidth = 11;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(bodyX - 8, feetY - 4);
-  ctx.lineTo(bodyX - 15, feetY - 43);
+  ctx.lineTo(bodyX - 13 - lean, feetY - 42);
   ctx.moveTo(bodyX + 8, feetY - 4);
-  ctx.lineTo(bodyX + 15, feetY - 43);
+  ctx.lineTo(bodyX + 13 - lean, feetY - 42);
   ctx.stroke();
 
-  ctx.fillStyle = '#567267';
+  ctx.fillStyle = '#4d6b61';
   ctx.beginPath();
-  ctx.moveTo(bodyX - 25, feetY - 98);
-  ctx.lineTo(bodyX + 24, feetY - 98);
-  ctx.lineTo(bodyX + 30, feetY - 48);
-  ctx.lineTo(bodyX - 26, feetY - 48);
+  ctx.moveTo(bodyX - 27 - lean, feetY - 98);
+  ctx.lineTo(bodyX + 22 - lean, feetY - 96);
+  ctx.lineTo(bodyX + 30 - lean, feetY - 48);
+  ctx.lineTo(bodyX - 27 - lean, feetY - 48);
   ctx.closePath();
   ctx.fill();
 
+  ctx.fillStyle = '#d2ad80';
+  ctx.fillRect(bodyX - 6 - lean, feetY - 102, 12, 8);
   ctx.strokeStyle = '#d2ad80';
   ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.moveTo(bodyX + 13, feetY - 84);
-  ctx.lineTo(bodyX + 35, feetY - 67);
+  ctx.moveTo(bodyX + 13 - lean, feetY - 84);
+  ctx.lineTo(bodyX + 35 - lean, feetY - 67);
+  ctx.lineTo(bodyX + 50, feetY - 78);
+  ctx.moveTo(bodyX - 19 - lean, feetY - 85);
+  ctx.lineTo(bodyX + 2, feetY - 70);
   ctx.lineTo(bodyX + 50, feetY - 78);
   ctx.stroke();
 
   ctx.fillStyle = '#c99365';
   ctx.beginPath();
-  ctx.arc(bodyX, feetY - 113, 15, 0, Math.PI * 2);
+  ctx.arc(bodyX - lean, feetY - 113, 15, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#d9b27f';
+  ctx.fillRect(bodyX - 11 - lean, feetY - 103, 22, 7);
   ctx.fillStyle = '#354e49';
   ctx.beginPath();
-  ctx.ellipse(bodyX, feetY - 122, 22, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(bodyX - lean, feetY - 124, 23, 6, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(bodyX - 12, feetY - 137, 24, 14);
+  ctx.fillStyle = '#775139';
+  ctx.fillRect(bodyX - 13 - lean, feetY - 139, 26, 15);
+  ctx.fillStyle = '#cfaa74';
+  ctx.fillRect(bodyX - 13 - lean, feetY - 128, 26, 3);
 
   ctx.strokeStyle = '#683f2c';
   ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(bodyX + 40, feetY - 75);
   const tipX = pulledBack ? bodyX + 79 : bodyX + 238;
-  const tipY = pulledBack ? feetY - 161 : feetY - 174 + bend * 56;
-  ctx.quadraticCurveTo(bodyX + 116, feetY - 166 + bend * 45, tipX, tipY);
+  const tipY = pulledBack ? feetY - 161 : feetY - 174 + effort * 56;
+  ctx.quadraticCurveTo(bodyX + 100, feetY - 171 + effort * 58, tipX, tipY);
+  ctx.stroke();
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.quadraticCurveTo(tipX + 8, tipY + 2, tipX + 16, tipY + 5);
+  ctx.stroke();
+  ctx.fillStyle = '#b87647';
+  ctx.beginPath();
+  ctx.arc(bodyX + 48, feetY - 80, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#e5c18d';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(bodyX + 48, feetY - 80, 4, 0, Math.PI * 2);
   ctx.stroke();
   ctx.lineCap = 'butt';
   return { x: tipX, y: tipY };
@@ -412,4 +559,47 @@ export function drawWaterlineRipples(ctx, x, y){
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+}
+
+// A deterministic breach package makes the jump read against the waterline.
+export function drawBreachSplash(ctx, x, y, time = 0){
+  const pulse = 1 + Math.sin(time * .004) * .025;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,239,207,.95)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 60 * pulse, 14 * pulse, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  const rings = [[90, 17, .63], [125, 21, .34]];
+  for (const [rx, ry, alpha] of rings){
+    ctx.strokeStyle = `rgba(213,239,222,${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 3, rx, ry, 0, .08, Math.PI - .08);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#f5f1dc';
+  ctx.lineWidth = 4;
+  const plumes = [[-55, -17], [-40, -24], [-25, -31], [-9, -26], [12, -32], [30, -28], [46, -23], [59, -16]];
+  for (const [offsetX, height] of plumes){
+    ctx.beginPath();
+    ctx.moveTo(x + offsetX, y + 2);
+    ctx.quadraticCurveTo(x + offsetX * 1.15, y + height, x + offsetX * 1.3, y + height - 4);
+    ctx.stroke();
+  }
+
+  const spray = [
+    [-84,-31,2],[-72,-45,3],[-58,-39,2],[-46,-52,3],[-31,-42,2],[-19,-58,3],
+    [-5,-48,2],[10,-55,3],[25,-41,2],[39,-53,3],[54,-42,2],[69,-47,3],
+    [83,-34,2],[96,-41,2],[-91,-18,2],[88,-22,3],[-38,-63,2],[47,-64,2],
+    [-67,-57,2],[66,-59,2],[-12,-68,2],[19,-66,2]
+  ];
+  ctx.fillStyle = '#fff4d9';
+  for (const [dx, dy, radius] of spray){
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }

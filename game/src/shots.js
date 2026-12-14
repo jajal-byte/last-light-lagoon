@@ -8,11 +8,11 @@ export function stageShot(g, shot, seed){
   };
   g.mode = 'play';
   g.day = 1;
-  g.hour = shot === 'cover' ? 18.2: shot === 'cast' ? 7.5: 12;
+  g.hour = shot === 'cover' ? 18.333: shot === 'cast' ? 7.25: shot === 'shop' ? 13.25 : 16.75;
   g.spot = shot === 'cover' ? 1: shot === 'cast' ? 0: 2;
   g.catches = [];
   g.dayValue = 0;
-  g.coins = 140;
+  g.coins = 0;
   g.fish = null;
   g.fight = null;
   g.showShop = false;
@@ -20,7 +20,8 @@ export function stageShot(g, shot, seed){
   g.showCatch = false;
   if (shot === 'cover'){
     g.mode = 'fight';
-    g.coverStaging = true;
+    g.target = 100;
+    g.coins = 78;
     g.fish = {
       name: 'Pike',
       color: '#9b9c53',
@@ -30,7 +31,7 @@ export function stageShot(g, shot, seed){
     };
     g.bobber = null;
     g.fight = {
-      tension: .42,
+      tension: .74,
       distance: .55,
       slack: 0,
       run: 1.2,
@@ -40,47 +41,56 @@ export function stageShot(g, shot, seed){
     g.catches = [{
       name: 'Perch',
       weight: .42,
-      value: 8
+      value: 14
     }
     ,
     {
       name: 'Trout',
       weight: 1.2,
-      value: 22
+      value: 28
     }
     ,
     {
-      name: 'Bluegill',
-      weight: .31,
-      value: 6
+      name: 'Catfish',
+      weight: 2.1,
+      value: 36
     }
     ];
-    g.dayValue = 36
+    g.dayValue = 78
   }
   else if (shot === 'cast'){
-    g.charging = true;
-    g.charge = .92;
+    g.target = 100;
+    g.mode = 'bite';
+    g.charging = false;
+    g.charge = 0;
     g.aimX = 790;
-    g.aimY = 500;
-    g.bobber = null;
-    g.castPower = .92;
+    g.aimY = 0;
+    g.bobber = { x: 790, y: 421, age: 1.2 };
+    g.fish = { name: 'Perch', color: '#73948a', belly: '#d5c9a2', pattern: 'bars' };
+    g.fishShadow = { x: 783, y: 456 };
+    g.fight = null;
     g.fishShadows = [{
       x: 735,
-      y: 526,
+      y: 466,
       phase: .5,
       scale: 1.25
     }
     ,
     {
       x: 825,
-      y: 549,
+      y: 481,
       phase: 2,
       scale: .8
     }
     ];
-    g.mode = 'play'
+    g.dayValue = 0;
+    g.coins = 22;
   }
   else if (shot === 'shop'){
+    g.target = 100;
+    g.rod = 2;
+    g.line = 2;
+    g.coins = 115;
     g.showShop = true;
     g.showLog = true;
     g.catches = [{
@@ -110,6 +120,8 @@ export function stageShot(g, shot, seed){
     g.dayValue = 100
   }
   else if (shot === 'catch'){
+    g.target = 100;
+    g.coins = 106;
     g.showCatch = true;
     g.fish = {
       name: 'Golden Koi',
@@ -118,8 +130,8 @@ export function stageShot(g, shot, seed){
       pattern: 'scales',
       rare: true
     };
-    g.weight = 2.1;
-    g.lastValue = 58;
+    g.weight = 2.4;
+    g.lastValue = 64;
     g.newRecord = true;
     g.catches = [{
       name: 'Bluegill',
@@ -141,11 +153,11 @@ export function stageShot(g, shot, seed){
     ,
     {
       name: 'Golden Koi',
-      weight: 2.1,
-      value: 58
+      weight: 2.4,
+      value: 64
     }
     ];
-    g.dayValue = 100
+    g.dayValue = 106
   }
   g.frozen = true
 }

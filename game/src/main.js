@@ -9,8 +9,7 @@ import {
   drawSplash,
   drawAngler,
   drawCreel,
-  drawSplashCrown,
-  drawWaterlineRipples
+  drawBreachSplash
 } from './water-render.js';
 import { drawFish, drawShadow, drawShadowFish } from './fish-render.js';
 import { beginCharge, releaseCast, updateCasting, hookFish } from './cast.js';
@@ -22,7 +21,8 @@ import {
   drawOverlay,
   drawTitleScreen,
   drawDayEnd,
-  drawDeepWaterHint
+  drawDeepWaterHint,
+  drawBiteCue
 } from './hud.js';
 import { buyUpgrade, sellAll, drawShop } from './shop.js';
 import { playSound } from './audio.js';
@@ -206,7 +206,7 @@ function handlePointerDown(event){
 }
 
 function handleShopClick(point){
-  if (point.x < 220 || point.x > 820) return;
+  if (point.x < 260 || point.x > 860) return;
 
   if (point.y > 222 && point.y < 255){
     sellAll(game);
@@ -306,8 +306,9 @@ addEventListener('keyup', event => {
 
 // Advance the day clock and fishing states with a capped frame delta.
 function updateGame(deltaSeconds){
+  if (game.frozen) return;
   game.time += deltaSeconds;
-  if (game.frozen || game.paused || game.mode === 'title' || game.mode === 'end' || game.showShop) return;
+  if (game.paused || game.mode === 'title' || game.mode === 'end' || game.showShop) return;
 
   if (['play', 'cast', 'bite', 'fight'].includes(game.mode)){
     game.elapsed += deltaSeconds;
@@ -336,17 +337,21 @@ function chooseHookFish(){
 // Render the scene, the active fishing line, and the HUD layers.
 function drawFrame(timestamp){
   ctx.clearRect(0, 0, W, H);
-  drawWaterScene(ctx, game, timestamp);
+  drawWaterScene(ctx, game, game.frozen ? 0 : timestamp);
 
   const rodTip = drawAngler(ctx, game.fight?.tension || 0, game.charging);
   drawCreel(ctx, game.catches.length);
   drawApproachingFish();
 
-  if (game.coverStaging && game.fish) drawStagedPike(rodTip);
-  else if (game.mode === 'fight' && game.fish) drawFightingFish(rodTip);
+  if (game.mode === 'fight' && game.fish) drawFightingFish(rodTip);
   else if (game.bobber) drawBobberAndLine(rodTip);
 
   drawAimMarker();
+  if (game.showCatch){
+    drawRipples(ctx, 1002, 525, 44, .42);
+    drawRipples(ctx, 1002, 525, 68, .3);
+    drawRipples(ctx, 1002, 525, 91, .2);
+  }
   drawHud(ctx, game);
   if (game.showLog) drawLogbook(ctx, game);
   if (game.showShop) drawShop(ctx, game);
@@ -375,64 +380,89 @@ function drawApproachingFish(){
   }
 }
 
-function drawStagedPike(rodTip){
-  const fishCenter = { x: 780, y: 429 };
-  const rotation = .34;
-  const fishScale = 2;
-  const snout = { x: 64, y: 2 };
-  const mouth = {
-    x: fishCenter.x - fishScale * snout.x * Math.cos(rotation) - fishScale * snout.y * Math.sin(rotation),
-    y: fishCenter.y - fishScale * snout.x * Math.sin(rotation) + fishScale * snout.y * Math.cos(rotation)
-  };
-
-  drawSplashCrown(ctx, fishCenter.x, 406);
-  drawWaterlineRipples(ctx, fishCenter.x, 457);
-  drawTautLine(rodTip, mouth, 520, 311, 2.5);
-
-  ctx.save();
-  ctx.translate(fishCenter.x, fishCenter.y);
-  ctx.rotate(rotation);
-  ctx.scale(-fishScale, fishScale);
-  drawFish(ctx, 0, 0, game.fish, 1, game.time * 7);
-  ctx.restore();
-
-  drawLure(mouth);
-}
-
 function drawFightingFish(rodTip){
   const fishX = (game.bobber?.x ?? 650)
     + (1 - (game.fight?.distance ?? .5)) * 170
     + (game.fight?.runDir || 1) * 12;
-  const fishY = game.fight?.deep ? 476 : 433;
-  const fishScale = 1.2;
-  const mouth = { x: fishX + 64 * fishScale, y: fishY + 2 };
+  const breakingWater = game.fight?.tension > .65;
+  const fishY = breakingWater ? 350 : game.fight?.deep ? 476 : 433;
+  const fishScale = breakingWater ? 2.55 : 1.2;
+  const breachPose = breakingWater;
+  const mouthOffsetX = breachPose ? -63.8 * fishScale : 66 * fishScale;
+  const mouthOffsetY = breachPose ? -17.5 * fishScale : 3 * fishScale;
+  const mouth = { x: fishX + mouthOffsetX, y: fishY + mouthOffsetY };
+  const chordMidX = (rodTip.x + mouth.x) / 2;
+  const chordMidY = (rodTip.y + mouth.y) / 2;
 
-  drawTautLine(rodTip, mouth, (rodTip.x + mouth.x) / 2, rodTip.y - 90);
-  drawFish(ctx, fishX, fishY, game.fish, fishScale, game.time * 7);
-  if (game.fight?.run < .25) drawSplash(ctx, fishX, fishY - 8, 1.5);
+  if (breakingWater) drawBreachSplash(ctx, fishX + 120, 405, game.time);
+  drawTautLine(rodTip, mouth, chordMidX, chordMidY + 9, 2);
+  if (breachPose){
+    ctx.save();
+    ctx.translate(fishX, fishY);
+    ctx.rotate(Math.PI / 10);
+    ctx.scale(-1, 1);
+    drawFish(ctx, 0, 0, game.fish, fishScale, game.time * 7);
+    ctx.restore();
+    drawSpeciesChip(game.fish.name, fishX - 154, fishY - 112);
+    drawMouthLure(mouth);
+  }
+  else{
+    drawFish(ctx, fishX, fishY, game.fish, fishScale, game.time * 7);
+    drawSpeciesChip(game.fish.name, fishX, fishY - fishScale * 30);
+  }
+}
+
+function drawMouthLure(mouth){
+  ctx.strokeStyle = '#e9c077';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(mouth.x, mouth.y);
+  ctx.lineTo(mouth.x - 5, mouth.y + 6);
+  ctx.stroke();
+  ctx.fillStyle = '#e9c077';
+  ctx.beginPath();
+  ctx.arc(mouth.x - 5, mouth.y + 7, 2.2, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawBobberAndLine(rodTip){
   const bobber = game.bobber;
-  drawRipples(ctx, bobber.x, bobber.y + 8, 18 + Math.sin(game.time * 3) * 3, .6);
-  drawTautLine(rodTip, bobber, (rodTip.x + bobber.x) / 2, rodTip.y - 20);
+  const biting = game.mode === 'bite';
+  drawRipples(ctx, bobber.x, bobber.y + 8, biting ? 28 : 18 + Math.sin(game.time * 3) * 3, biting ? .95 : .6);
+  if (biting){
+    drawRipples(ctx, bobber.x, bobber.y + 8, 48, .72);
+    drawRipples(ctx, bobber.x, bobber.y + 8, 70, .45);
+  }
+  drawTautLine(rodTip, bobber, (rodTip.x + bobber.x) / 2, (rodTip.y + bobber.y) / 2 + 8);
 
-  ctx.fillStyle = game.mode === 'bite' ? '#ffc05b' : '#e7ead5';
+  ctx.fillStyle = '#f4eee0';
   ctx.beginPath();
-  ctx.ellipse(bobber.x, bobber.y, 8, 13, 0, 0, Math.PI * 2);
+  ctx.arc(bobber.x, bobber.y, 9, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#db6850';
-  ctx.fillRect(bobber.x - 2, bobber.y - 14, 4, 10);
+  ctx.fillStyle = '#cf5548';
+  ctx.beginPath();
+  ctx.arc(bobber.x, bobber.y, 9, 0, Math.PI);
+  ctx.fill();
+  ctx.strokeStyle = '#8f3933';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(bobber.x, bobber.y, 9, 0, Math.PI * 2);
+  ctx.stroke();
 
-  if (game.mode === 'bite'){
-    ctx.fillStyle = '#ffc05b';
-    ctx.font = 'bold 40px system-ui';
-    ctx.fillText('!', bobber.x + 19, bobber.y - 24);
+  if (biting){
+    drawBiteCue(ctx, bobber.x, bobber.y - 25);
   }
 }
 
 function drawTautLine(rodTip, endpoint, controlX, controlY, width = 2){
-  ctx.strokeStyle = '#f3ead7';
+  ctx.strokeStyle = 'rgba(255,238,202,.42)';
+  ctx.lineWidth = width + 2;
+  ctx.beginPath();
+  ctx.moveTo(rodTip.x, rodTip.y);
+  ctx.quadraticCurveTo(controlX, controlY, endpoint.x, endpoint.y);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#fff0d2';
   ctx.lineWidth = width;
   ctx.beginPath();
   ctx.moveTo(rodTip.x, rodTip.y);
@@ -440,16 +470,18 @@ function drawTautLine(rodTip, endpoint, controlX, controlY, width = 2){
   ctx.stroke();
 }
 
-function drawLure(mouth){
-  ctx.strokeStyle = '#9b5935';
-  ctx.lineWidth = 2;
+function drawSpeciesChip(name, x, y){
+  const label = name.toUpperCase();
+  ctx.font = 'bold 13px system-ui';
+  const width = ctx.measureText(label).width + 18;
+  ctx.fillStyle = 'rgba(13,40,43,.78)';
   ctx.beginPath();
-  ctx.arc(mouth.x + 3, mouth.y + 2, 5, .2, Math.PI * 1.6);
-  ctx.stroke();
-  ctx.fillStyle = '#d68f4a';
-  ctx.beginPath();
-  ctx.arc(mouth.x, mouth.y, 3.5, 0, Math.PI * 2);
+  ctx.roundRect(x - width / 2, y - 19, width, 25, 12);
   ctx.fill();
+  ctx.fillStyle = '#f1ead8';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y - 2);
+  ctx.textAlign = 'left';
 }
 
 function drawAimMarker(){
